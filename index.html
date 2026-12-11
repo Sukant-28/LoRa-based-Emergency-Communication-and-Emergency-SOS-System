@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Government LoRa Disaster Control Station</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css">
+</head>
+<body class="theme-white">
+  <!-- Top Emergency Broadcast Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="emblem-wrapper interactive-icon-btn" id="headerEmblemBtn" title="Click for Station Telemetry Details" data-interactive="emblem">
+        <svg class="emblem-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div class="title-meta">
+        <div class="station-badge">DISASTER MANAGEMENT AUTHORITY • EMERGENCY TELECOM DIVISION</div>
+        <h1 class="station-title">LoRa Disaster Early Warning & Emergency SOS Station</h1>
+        <div class="sub-meta">
+          <span>TX Station ID: <strong>NDMA-LORA-BASE-01</strong></span>
+          <span class="meta-dot">•</span>
+          <span>RF Channel: <strong>433.00 MHz (SX1278 / RA-02)</strong></span>
+          <span class="meta-dot">•</span>
+          <span>Protocol: <strong>Point-to-Multipoint RF Direct</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <!-- Quick Test Household SOS Button -->
+      <button type="button" id="btnTriggerHouseholdSos" class="btn btn-danger btn-pulse-emergency" title="Simulate incoming SOS button pressed by household">
+        <span class="pulse-beacon"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>Test Household SOS</span>
+      </button>
+
+      <!-- Theme Switcher Toggle -->
+      <button type="button" id="btnThemeToggle" class="btn btn-subtle theme-toggle-btn" title="Toggle Dashboard Theme (White / Dark Navy)">
+        <span id="themeToggleIcon">☀️</span>
+        <span id="themeToggleText">White Theme</span>
+      </button>
+
+      <div class="status-indicator-box">
+        <div class="indicator-row">
+          <span class="indicator-pulse" id="connectionPulse"></span>
+          <span class="indicator-label" id="connectionStatusText">DISCONNECTED</span>
+        </div>
+        <div class="station-clock">
+          <div id="clockUtc" class="clock-sub">UTC: --:--:--</div>
+          <div id="clockLocal" class="clock-main">LOCAL: --:--:--</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Compatibility Warning Banner (Conditional) -->
+  <div id="browserWarningBanner" class="warning-banner hidden">
+    <div class="banner-content">
+      <svg class="alert-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <div class="banner-text">
+        <strong>Web Serial API Incompatible:</strong> Your browser does not support Web Serial communication. Please use 
+        <strong>Google Chrome, Microsoft Edge, or Chromium (v89+)</strong> running on <code>http://localhost</code> or <code>https://</code> to communicate with the USB ESP32.
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Control Room Grid -->
+  <div class="dashboard-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <a href="#overview-section" class="nav-item active" data-tab="tab-overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+          </svg>
+          <span>Operations Hub</span>
+        </a>
+        <a href="#broadcast-section" class="nav-item" data-tab="tab-broadcast">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/>
+            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
+            <circle cx="12" cy="12" r="2"/>
+            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/>
+            <path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/>
+          </svg>
+          <span>Broadcast Warning</span>
+        </a>
+        <a href="#history-section" class="nav-item" data-tab="tab-history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>Transmission Log</span>
+        </a>
+        <a href="#serial-section" class="nav-item" data-tab="tab-serial">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="4 17 10 11 4 5"></polyline>
+            <line x1="12" y1="19" x2="20" y2="19"></line>
+          </svg>
+          <span>Live Serial Monitor</span>
+        </a>
+        <a href="#gps-section" class="nav-item" data-tab="tab-gps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+            <line x1="8" y1="2" x2="8" y2="18"></line>
+            <line x1="16" y1="6" x2="16" y2="22"></line>
+          </svg>
+          <span>GPS Telemetry &amp; Map</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-hardware-card interactive-panel-card" data-interactive="hardware">
+        <div class="card-mini-title-wrap">
+          <div class="card-mini-title">TRANSMITTER LINK</div>
+          <span class="interactive-dot-hint" title="Interactive hardware status">ℹ️</span>
+        </div>
+        <div class="hw-spec-row">
+          <span>Controller:</span>
+          <strong>ESP32 DevKit V1</strong>
+        </div>
+        <div class="hw-spec-row">
+          <span>RF Transceiver:</span>
+          <strong>SX1278 (RA-02)</strong>
+        </div>
+        <div class="hw-spec-row">
+          <span>Carrier:</span>
+          <strong>433 MHz ISM</strong>
+        </div>
+        <div class="hw-spec-row">
+          <span>Target Node:</span>
+          <strong>Household ESP32 OLED</strong>
+        </div>
+        <div class="hw-spec-divider"></div>
+        <div class="hw-serial-state">
+          <span class="badge-mini" id="sidebarPortBadge">PORT: NONE</span>
+          <span class="badge-mini" id="sidebarBaudBadge">115200 BPS</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- TOP OVERVIEW STATS WITH INTERACTIVE POPUP ICONS -->
+      <section id="overview-section" class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-header">
+            <span class="stat-label">USB SERIAL LINK</span>
+            <button type="button" class="stat-icon-wrap cyan interactive-icon-btn" title="Click for Serial Port Diagnostics" data-interactive="serial">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                <line x1="6" y1="18" x2="6.01" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="stat-value" id="statSerialLink">OFFLINE</div>
+          <div class="stat-footer" id="statSerialDetail">ESP32 USB Disconnected</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <span class="stat-label">LAST TX CONFIRMATION</span>
+            <button type="button" class="stat-icon-wrap emerald interactive-icon-btn" title="Click for LoRa Handshake Protocol details" data-interactive="handshake">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </button>
+          </div>
+          <div class="stat-value" id="statLastAck">NONE</div>
+          <div class="stat-footer" id="statLastAckDetail">Awaiting First Transmission</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <span class="stat-label">DISASTER ALERT STATUS</span>
+            <button type="button" class="stat-icon-wrap amber interactive-icon-btn" title="Click to view Active Emergency Escalation" data-interactive="alertLevel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </button>
+          </div>
+          <div class="stat-value" id="statAlertLevel">NORMAL</div>
+          <div class="stat-footer" id="statAlertDetail">No Active Emergency</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-header">
+            <span class="stat-label">TOTAL DISPATCHED</span>
+            <button type="button" class="stat-icon-wrap purple interactive-icon-btn" title="Click for Transmission Statistics" data-interactive="stats">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </div>
+          <div class="stat-value" id="statTotalSent">0</div>
+          <div class="stat-footer">
+            <span class="text-success" id="statOkCount">0 OK</span> | 
+            <span class="text-danger" id="statErrCount">0 Err</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- HARDWARE CONNECTION PANEL -->
+      <section class="panel-box">
+        <div class="panel-title-bar">
+          <div class="panel-title-group">
+            <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <h2>Transmitter USB Serial Interface</h2>
+          </div>
+          <div class="connection-status-pill disconnected" id="connPill">
+            <span class="pill-dot"></span>
+            <span id="connPillText">DEVICE OFFLINE</span>
+          </div>
+        </div>
+
+        <div class="serial-controls-row">
+          <div class="control-group">
+            <label for="baudSelect">Baud Rate:</label>
+            <select id="baudSelect" class="form-select">
+              <option value="115200" selected>115200 (Default ESP32 Firmware)</option>
+              <option value="57600">57600</option>
+              <option value="9600">9600</option>
+            </select>
+          </div>
+
+          <div class="control-buttons">
+            <button id="btnConnect" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+              <span>Connect ESP32</span>
+            </button>
+            <button id="btnDisconnect" class="btn btn-secondary" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+              </svg>
+              <span>Disconnect</span>
+            </button>
+          </div>
+
+          <div class="port-info-badge" id="portInfo">
+            <span>COM / USB Port: <strong>Not Selected</strong></span>
+          </div>
+        </div>
+
+        <div class="serial-diagnostics-hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span><strong>ESP32 Protocol Handshake:</strong> Browser sends <code>MSG:&lt;text&gt;\n</code>. The local ESP32 transmits via SX1278 LoRa and replies with <code>TX_OK\n</code>. Messages are officially marked "CONFIRMED" solely upon receiving <code>TX_OK</code>.</span>
+        </div>
+      </section>
+
+      <!-- MESSAGE COMPOSER & TEMPLATES -->
+      <section id="broadcast-section" class="panel-box composer-panel">
+        <div class="panel-title-bar">
+          <div class="panel-title-group">
+            <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <h2>LoRa Disaster Broadcast Composer</h2>
+          </div>
+          <div class="badge-target">
+            BROADCAST TARGET: ALL HOUSEHOLD NODES (433MHz)
+          </div>
+        </div>
+
+        <!-- Warning Templates -->
+        <div class="template-section">
+          <div class="template-heading">Quick Disaster Warning Presets (Click to Populate):</div>
+          <div class="template-chip-grid">
+            <button type="button" class="template-btn flood" data-preset="flood">
+              <span class="preset-icon">🌊</span>
+              <span class="preset-title">Flash Flood Warning</span>
+              <span class="preset-preview">Rising water in sector. Move to high ground immediately.</span>
+            </button>
+
+            <button type="button" class="template-btn cyclone" data-preset="cyclone">
+              <span class="preset-icon">🌀</span>
+              <span class="preset-title">Severe Cyclone Alert</span>
+              <span class="preset-preview">Category 3 winds approaching. Fasten doors, remain indoors.</span>
+            </button>
+
+            <button type="button" class="template-btn fire" data-preset="fire">
+              <span class="preset-icon">🔥</span>
+              <span class="preset-title">Wildfire Evac Order</span>
+              <span class="preset-preview">Rapid fire front. Evacuate toward East Highway safe zone.</span>
+            </button>
+
+            <button type="button" class="template-btn evac" data-preset="evac">
+              <span class="preset-icon">🚨</span>
+              <span class="preset-title">Immediate Evacuation</span>
+              <span class="preset-preview">Mandatory evacuation ordered. Proceed to District Relief Camp A.</span>
+            </button>
+
+            <button type="button" class="template-btn safe" data-preset="safe">
+              <span class="preset-icon">✅</span>
+              <span class="preset-title">All Clear Stand-Down</span>
+              <span class="preset-preview">Hazard contained. Stand by for official damage assessment.</span>
+            </button>
+
+            <button type="button" class="template-btn sos" data-preset="sos">
+              <span class="preset-icon">🆘</span>
+              <span class="preset-title">CRITICAL RED SOS</span>
+              <span class="preset-preview">SOS: Extreme peril. Rescue boats dispatched to target zone.</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Composer Form -->
+        <div class="composer-form">
+          <div class="composer-options-row">
+            <div class="priority-selector">
+              <label>Emergency Priority Level:</label>
+              <div class="priority-radio-group">
+                <label class="radio-label level-advisory">
+                  <input type="radio" name="priorityLevel" value="ADVISORY" checked>
+                  <span class="radio-custom"></span>
+                  <span>ADVISORY (Level 1)</span>
+                </label>
+                <label class="radio-label level-urgent">
+                  <input type="radio" name="priorityLevel" value="URGENT">
+                  <span class="radio-custom"></span>
+                  <span>URGENT (Level 2)</span>
+                </label>
+                <label class="radio-label level-sos">
+                  <input type="radio" name="priorityLevel" value="SOS">
+                  <span class="radio-custom"></span>
+                  <span>CRITICAL SOS (Level 3)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="char-counter-wrap">
+              <span id="charCount">0</span> / <span id="charLimit">120</span> characters
+              <div class="char-progress-bar">
+                <div id="charProgress" class="char-progress-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="textarea-wrapper">
+            <textarea id="messageInput" rows="3" placeholder="Enter emergency message to transmit over 433 MHz LoRa... (e.g. EVACUATE TO SHELTER 4 NOW)" maxlength="120"></textarea>
+          </div>
+
+          <div class="frame-preview-bar">
+            <span class="frame-label">Serial Payload Preview:</span>
+            <code id="framePreview">MSG:</code>
+          </div>
+
+          <div class="composer-actions">
+            <button id="btnClearComposer" class="btn btn-subtle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <span>Clear</span>
+            </button>
+
+            <button id="btnSendEmergency" class="btn btn-danger" disabled>
+              <svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+              <span id="sendBtnText">Transmit LoRa Broadcast</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TRANSMISSION HISTORY & LOGS (TWO COLUMN) -->
+      <div class="history-terminal-grid">
+        <!-- Message History Table -->
+        <section id="history-section" class="panel-box table-panel">
+          <div class="panel-title-bar">
+            <div class="panel-title-group">
+              <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+              </svg>
+              <h2>Broadcast History &amp; Handshake Status</h2>
+            </div>
+            <div class="panel-action-buttons">
+              <button id="btnExportCsv" class="btn btn-sm btn-subtle" title="Export History as CSV">
+                Export CSV
+              </button>
+              <button id="btnClearHistory" class="btn btn-sm btn-subtle" title="Clear table records">
+                Clear Log
+              </button>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table class="data-table" id="historyTable">
+              <thead>
+                <tr>
+                  <th style="width: 80px;">Time</th>
+                  <th style="width: 100px;">Priority</th>
+                  <th>Broadcast Content</th>
+                  <th style="width: 150px;">Serial Handshake</th>
+                  <th style="width: 70px;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr class="empty-row" id="emptyHistoryRow">
+                  <td colspan="5">No transmissions recorded during this station session.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Live Serial Monitor -->
+        <section id="serial-section" class="panel-box console-panel">
+          <div class="panel-title-bar">
+            <div class="panel-title-group">
+              <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="4 17 10 11 4 5"></polyline>
+                <line x1="12" y1="19" x2="20" y2="19"></line>
+              </svg>
+              <h2>ESP32 Serial Stream Monitor</h2>
+            </div>
+            <div class="console-controls">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="autoscrollCheck" checked>
+                <span>Autoscroll</span>
+              </label>
+              <button id="btnClearConsole" class="btn btn-sm btn-subtle">Clear</button>
+            </div>
+          </div>
+
+          <div class="console-output" id="serialConsole">
+            <div class="console-entry system-line">
+              <span class="timestamp">[SYSTEM]</span>
+              <span class="text">Station console ready. Waiting for Web Serial connection at 115200 baud...</span>
+            </div>
+          </div>
+
+          <!-- Raw Serial Test Bar -->
+          <div class="raw-serial-bar">
+            <input type="text" id="rawCommandInput" placeholder="Manual serial test command (e.g. AT, STATUS, PING)..." disabled>
+            <button id="btnSendRaw" class="btn btn-sm btn-primary" disabled>Send Raw</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- FUTURE GPS & TELEMETRY MONITORING (HONEST HARDWARE PLACEHOLDER) -->
+      <section id="gps-section" class="panel-box telemetry-panel">
+        <div class="panel-title-bar">
+          <div class="panel-title-group">
+            <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <h2>Geographic Telemetry &amp; Remote Household Nodes (Phase 2 Expansion)</h2>
+          </div>
+          <span class="badge-expansion">FUTURE HARDWARE PHASE</span>
+        </div>
+
+        <div class="telemetry-content">
+          <div class="telemetry-banner">
+            <div class="telemetry-badge-offline">HARDWARE TELEMETRY UPLINK OFFLINE</div>
+            <p>
+              <strong>Notice on GPS, Remote ACK &amp; Cloud Sync:</strong> The current system operates strictly in 
+              <strong>One-Way LoRa Emergency Broadcast Mode</strong> (Station ESP32 &rarr; Household ESP32 OLED via 433 MHz). 
+              Remote household acknowledgment, live GPS tracking coordinates, and cloud synchronization are intentionally disabled 
+              until Phase 2 dual-way transceiver modules (e.g. GPS NEO-6M + Mesh Uplink firmware) are installed.
+            </p>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-card disabled-card">
+              <div class="tc-header">
+                <span class="tc-title">NODE GPS COORDINATES</span>
+                <span class="tc-status">MODULE ABSENT</span>
+              </div>
+              <div class="tc-body">
+                <div class="coord-display">LAT: --.------° N | LON: --.------° E</div>
+                <div class="tc-desc">Requires NEO-6M / BN-220 GPS module on transmitter or remote receiver node.</div>
+              </div>
+            </div>
+
+            <div class="telemetry-card disabled-card">
+              <div class="tc-header">
+                <span class="tc-title">REMOTE HOUSEHOLD RECEIPT ACK</span>
+                <span class="tc-status">TX-ONLY MODE</span>
+              </div>
+              <div class="tc-body">
+                <div class="coord-display">CONFIRMED AT NODE: N/A</div>
+                <div class="tc-desc">The receiver ESP32 displays text on its OLED. Dual-way return ACK packet requires 2-way transceiver firmware.</div>
+              </div>
+            </div>
+
+            <div class="telemetry-card disabled-card">
+              <div class="tc-header">
+                <span class="tc-title">HOUSEHOLD DENSITY &amp; RANGE TELEMETRY</span>
+                <span class="tc-status">ACTIVE RF LINK</span>
+              </div>
+              <div class="tc-body">
+                <div class="coord-display">ESTIMATED REACH: 5 KM TO 10 KM LONG RANGE</div>
+                <div class="tc-desc">RF broadcasts reach all SX1278 nodes listening on 433.00 MHz SF9 BW 125kHz across 5 km to 10 km off-grid radius.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live GPS and manually activated demo map -->
+      <div class="telemetry-grid gps-demo-grid">
+        <div class="telemetry-card gps-demo-card">
+          <div class="tc-header">
+            <span class="tc-title">GPS MAP &amp; DEMO MODE</span>
+            <span id="gpsModeStatus" class="gps-mode-status" role="status" aria-live="polite">WAITING FOR GPS</span>
+          </div>
+          <div class="gps-readout" aria-live="polite">
+            <p id="gpsStatusText">GPS data has not been received.</p>
+            <div class="gps-coordinates">
+              <span>Latitude: <strong id="gpsLatitude">--</strong></span>
+              <span>Longitude: <strong id="gpsLongitude">--</strong></span>
+              <span>Satellites: <strong id="gpsSatellites">--</strong></span>
+            </div>
+          </div>
+          <button type="button" id="btnGpsDemoMode" class="btn btn-primary gps-demo-button">Activate GPS Demo Mode</button>
+          <p class="gps-demo-note">Demo location: 22.243812, 84.817800 (3 satellites). Activating this button uses simulated data.</p>
+          <div id="gpsMap" class="gps-map" role="application" aria-label="GPS location map"></div>
+        </div>
+      </div>
+
+      <!-- SYSTEM ARCHITECTURE DIAGRAM / SPEC SHEET -->
+      <section class="panel-box spec-sheet-panel">
+        <div class="panel-title-bar">
+          <div class="panel-title-group">
+            <svg class="panel-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <h2>Hardware Architecture &amp; Complete Component Pinouts</h2>
+          </div>
+        </div>
+
+        <div class="spec-grid">
+          <div class="spec-col">
+            <h3>Government Base Station Node</h3>
+            <ul class="spec-list">
+              <li><strong>Microcontroller:</strong> ESP32 DevKit (5V DC USB Power)</li>
+              <li><strong>LoRa Transceiver:</strong> SX1278 / Ra-02 433 MHz (MOSI:23, MISO:19, SCK:18, NSS:5, RST:14, DIO0:26)</li>
+              <li><strong>RF Operational Range:</strong> 5 km to 10 km (Off-grid LoRa RF link)</li>
+              <li><strong>Active Buzzer:</strong> Connected to GPIO25 (with 100&Omega; resistor to GND)</li>
+              <li><strong>Green LED (TX Indicator):</strong> Connected to GPIO27 (with 220&Omega; resistor to GND)</li>
+              <li><strong>Red LED (SOS Received):</strong> Connected to GPIO32 (with 220&Omega; resistor to GND)</li>
+              <li><strong>Serial Protocol:</strong> 115200 Baud Web Serial / Bluetooth CDC (<code>MSG:&lt;text&gt;\n</code> &rarr; <code>TX_OK\n</code>)</li>
+            </ul>
+          </div>
+          <div class="spec-col">
+            <h3>Remote Household Node (House Node H001)</h3>
+            <ul class="spec-list">
+              <li><strong>Microcontroller:</strong> ESP32 DevKit (House Node H001, 5V DC USB or Battery)</li>
+              <li><strong>LoRa Transceiver:</strong> SX1278 / Ra-02 433 MHz (MOSI:23, MISO:19, SCK:18, NSS:5, RST:14, DIO0:26)</li>
+              <li><strong>OLED Display:</strong> 0.96" I2C SSD1306 (SDA &rarr; GPIO21, SCL &rarr; GPIO22)</li>
+              <li><strong>GPS Telemetry:</strong> NEO-6M GPS Module (TXD &rarr; GPIO16 RX, RXD &rarr; GPIO17 TX)</li>
+              <li><strong>Emergency Trigger:</strong> Tactile SOS Push Button (GPIO4 with <code>INPUT_PULLUP</code>)</li>
+              <li><strong>Green LED (Msg Received):</strong> Connected with 220&Omega; resistor to GND</li>
+              <li><strong>Red LED (SOS Sent):</strong> Connected with 220&Omega; resistor to GND</li>
+              <li><strong>Active Buzzer:</strong> Connected with 100&Omega; resistor to GND</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- FLOATING INTERACTIVE EMERGENCY POPUP ICONS DOCK -->
+  <aside class="floating-interactive-dock" id="floatingDock" aria-label="Emergency Interactive Actions Dock">
+    <div class="dock-header">
+      <span class="dock-pulse-beacon"></span>
+      <span class="dock-title">EMERGENCY QUICK LAUNCH</span>
+    </div>
+    <div class="dock-icons-grid">
+      <button type="button" class="dock-icon-btn sos" id="dockBtnSos" title="Trigger Emergency Household SOS Alert" data-action="sos">
+        <span class="dock-emoji">🆘</span>
+        <span class="dock-label">SOS Alert</span>
+      </button>
+      <button type="button" class="dock-icon-btn evac" id="dockBtnEvac" title="Rapid Evacuation Broadcast" data-action="evac">
+        <span class="dock-emoji">🚨</span>
+        <span class="dock-label">Evacuate</span>
+      </button>
+      <button type="button" class="dock-icon-btn flood" id="dockBtnFlood" title="Flood Warning Broadcast" data-action="flood">
+        <span class="dock-emoji">🌊</span>
+        <span class="dock-label">Flood</span>
+      </button>
+      <button type="button" class="dock-icon-btn cyclone" id="dockBtnCyclone" title="Cyclone Warning Broadcast" data-action="cyclone">
+        <span class="dock-emoji">🌀</span>
+        <span class="dock-label">Cyclone</span>
+      </button>
+      <button type="button" class="dock-icon-btn gps" id="dockBtnGps" title="GPS Telemetry Radar" data-action="gps">
+        <span class="dock-emoji">📍</span>
+        <span class="dock-label">GPS Radar</span>
+      </button>
+      <button type="button" class="dock-icon-btn audio" id="dockBtnAudio" title="Toggle Emergency Siren Audio" data-action="audio">
+        <span class="dock-emoji" id="dockAudioIcon">🔊</span>
+        <span class="dock-label">Siren Audio</span>
+      </button>
+      <button type="button" class="dock-icon-btn info" id="dockBtnInfo" title="Station &amp; RF Diagnostics" data-action="info">
+        <span class="dock-emoji">ℹ️</span>
+        <span class="dock-label">Station Info</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- EMERGENCY POPUP RED ALERT MODAL (HOUSEHOLD SOS TRIGGERED) -->
+  <div id="sosAlertModal" class="emergency-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sosModalTitle">
+    <div class="emergency-modal-card">
+      <div class="emergency-modal-header">
+        <div class="emergency-siren-icon-wrap">
+          <svg class="emergency-siren-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div class="emergency-title-wrap">
+          <div class="emergency-danger-tag">CRITICAL INCOMING TRANSMISSION • 433 MHz LoRa</div>
+          <h2 id="sosModalTitle">HOUSEHOLD EMERGENCY SOS ALERT!</h2>
+        </div>
+        <button type="button" class="emergency-close-btn" id="btnDismissSosModal" title="Close Alert">&times;</button>
+      </div>
+
+      <div class="emergency-modal-body">
+        <div class="alert-pulse-strip">
+          <span class="strobe-dot"></span>
+          <span>EMERGENCY BEACON TRIGGERED BY REMOTE HOUSEHOLD UNIT</span>
+        </div>
+
+        <div class="alert-details-grid">
+          <div class="detail-box">
+            <span class="detail-label">SOURCE NODE</span>
+            <strong class="detail-value text-danger" id="sosNodeId">HOUSEHOLD NODE #01</strong>
+            <span class="detail-sub" id="sosSector">Sector 4 - Lowland Community</span>
+          </div>
+          <div class="detail-box">
+            <span class="detail-label">ALERT TIMESTAMP</span>
+            <strong class="detail-value" id="sosTimestamp">--:--:--</strong>
+            <span class="detail-sub">Direct 433.00 MHz RF Packet</span>
+          </div>
+          <div class="detail-box">
+            <span class="detail-label">SIGNAL TELEMETRY</span>
+            <strong class="detail-value text-emerald" id="sosSignalRssi">RSSI: -68 dBm</strong>
+            <span class="detail-sub" id="sosSignalSnr">SNR: +9.5 dB • SF9 BW 125kHz</span>
+          </div>
+          <div class="detail-box">
+            <span class="detail-label">COORDINATES / GPS</span>
+            <strong class="detail-value text-amber" id="sosGpsCoords">22.243812° N, 84.817800° E</strong>
+            <span class="detail-sub" id="sosGpsFix">3 Satellites Locked</span>
+          </div>
+        </div>
+
+        <div class="emergency-alert-message" id="sosAlertMessage">
+          <strong>CRITICAL DISTRESS SIGNAL:</strong> Resident pressed the physical SOS emergency button on the Household ESP32 unit! Search &amp; Rescue teams required immediately.
+        </div>
+      </div>
+
+      <div class="emergency-modal-footer">
+        <button type="button" id="btnAcknowledgeSos" class="btn btn-secondary btn-lg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span>Acknowledge &amp; Silence Siren</span>
+        </button>
+        <button type="button" id="btnDispatchEvacOrder" class="btn btn-danger btn-lg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+          <span>Dispatch Rescue &amp; Broadcast Evac Order</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE POPUP INFO DIALOG (CLICKED ICONS) -->
+  <div id="interactiveInfoPopup" class="interactive-popup-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="interactive-popup-card">
+      <div class="popup-card-header">
+        <div class="popup-header-icon" id="popupCardIcon">ℹ️</div>
+        <div class="popup-header-title" id="popupCardTitle">System Telemetry</div>
+        <button type="button" class="popup-close-btn" id="btnDismissInfoPopup">&times;</button>
+      </div>
+      <div class="popup-card-body" id="popupCardBody">
+        <!-- Dynamically injected -->
+      </div>
+      <div class="popup-card-footer">
+        <button type="button" class="btn btn-sm btn-primary" id="btnPopupPrimaryAction">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
